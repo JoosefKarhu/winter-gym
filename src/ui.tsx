@@ -219,3 +219,16 @@ export function useWakeLock(active: boolean) {
 export function webUrl(url?: string) {
   return url && /^https?:\/\//i.test(url) ? url : undefined
 }
+
+/** True in the installed Home Screen app, false in a browser tab (Safari, or a chat app's browser). */
+export function runningInstalled() {
+  return (
+    matchMedia('(display-mode: standalone)').matches ||
+    (navigator as { standalone?: boolean }).standalone === true
+  )
+}
+
+/** A touch phone or tablet, where the install warning matters. */
+export function onTouchDevice() {
+  return matchMedia('(pointer: coarse)').matches
+}

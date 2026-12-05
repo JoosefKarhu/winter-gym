@@ -13,6 +13,8 @@ import {
   type SessionLog,
   type ExerciseLog,
   sessionSteps,
+  hasLoggedSets,
+  isStale,
 } from './logic'
 
 const START = '2026-10-05'
@@ -407,5 +409,38 @@ describe('quick logs per week', () => {
     const m = countPerWeek(['2026-11-24', '2026-11-27', '2026-12-01'], START)
     expect(m.get(8)).toBe(2)
     expect(m.get(9)).toBe(1)
+  })
+})
+
+describe('open sessions are never thrown away with logged sets', () => {
+  const open = (date: string, setsDone: boolean, updatedAt?: number) =>
+    log(
+      'A',
+      date,
+      [squat(100, [8])].map((e) => ({ ...e, sets: e.sets.map((x) => ({ ...x, done: setsDone })) })),
+      {
+        status: 'active',
+        startedAt: Date.parse(date + 'T17:00:00'),
+        updatedAt,
+      },
+    )
+  const now = Date.parse('2026-12-02T18:00:00')
+
+  it('a session with any done set counts as logged', () => {
+    expect(hasLoggedSets(open('2026-12-01', true))).toBe(true)
+    expect(hasLoggedSets(open('2026-12-01', false))).toBe(false)
+  })
+  it('an open session from an earlier day is stale', () => {
+    expect(isStale(open('2026-12-01', true), '2026-12-02', now)).toBe(true)
+  })
+  it("today's open session is not stale", () => {
+    expect(isStale(open('2026-12-02', true), '2026-12-02', now)).toBe(false)
+  })
+  it('a workout running past midnight is not closed under you', () => {
+    const late = open('2026-12-01', true, Date.parse('2026-12-02T00:05:00'))
+    expect(isStale(late, '2026-12-02', Date.parse('2026-12-02T00:20:00'))).toBe(false)
+  })
+  it('saved sessions are never stale', () => {
+    expect(isStale({ ...open('2026-12-01', true), status: 'done' }, '2026-12-02', now)).toBe(false)
   })
 })

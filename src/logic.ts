@@ -44,6 +44,8 @@ export interface SessionLog {
   notes: Record<string, string>
   /** Running rest timer, saved so it survives the app being closed. */
   rest?: { endsAt: number; total: number }
+  /** Last time anything in the session changed (ms). */
+  updatedAt?: number
 }
 
 // ---------- dates ----------
@@ -386,4 +388,21 @@ export function sessionSteps(type: SessionType): Step[] {
     for (const { it, i } of flow) if (r < it.sets) steps.push({ item: i, round: r, rounds })
   }
   return steps
+}
+
+/** Logged sets are the record: an open session with any done set is kept, an empty one is not. */
+export function hasLoggedSets(s: SessionLog): boolean {
+  return s.exercises.some((e) => e.sets.some((x) => x.done))
+}
+
+const STALE_AFTER_MS = 3 * 60 * 60 * 1000
+
+/**
+ * An open session from an earlier day that nobody has touched for 3 hours.
+ * The 3 hours keep a workout that runs past midnight from being closed under you.
+ */
+export function isStale(s: SessionLog, today: string, now: number): boolean {
+  return (
+    s.status === 'active' && s.date < today && now - (s.updatedAt ?? s.startedAt) > STALE_AFTER_MS
+  )
 }

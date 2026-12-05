@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { todayIso, type SessionLog } from './logic'
+import { hasLoggedSets, isStale, todayIso, type SessionLog } from './logic'
 import { DEFAULT_BLOCK_START } from './program'
 
 export interface QuickLog {
@@ -106,4 +106,25 @@ export async function backup(): Promise<boolean> {
 /** Whole days since the last backup, or null if there has never been one. */
 export function daysSinceBackup(s: Settings, now = Date.now()): number | null {
   return s.lastBackupAt == null ? null : Math.floor((now - s.lastBackupAt) / 86_400_000)
+}
+
+/** Saves an open session that has logged sets and drops one that has none, so no logged set is lost. */
+export async function closeOutSession(s: SessionLog) {
+  if (hasLoggedSets(s)) {
+    await db.sessions.update(s.id!, {
+      status: 'done',
+      finishedAt: s.updatedAt ?? s.startedAt,
+      rest: undefined,
+    })
+  } else {
+    await db.sessions.delete(s.id!)
+  }
+}
+
+/** Sessions left open on an earlier day, to close out when the app opens or comes back. */
+export async function staleSessions(now = Date.now()): Promise<SessionLog[]> {
+  const today = todayIso()
+  return (await db.sessions.where('status').equals('active').toArray()).filter((s) =>
+    isStale(s, today, now),
+  )
 }

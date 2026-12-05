@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
 import {
   backup,
   daysSinceBackup,
@@ -11,7 +12,7 @@ import {
   type Settings,
 } from '../db'
 import { BLOCK_WEEKS, DELOAD_EVERY, exercises, sessions } from '../program'
-import { Icon, webUrl } from '../ui'
+import { Icon, runningInstalled, webUrl } from '../ui'
 import type { SessionLog } from '../logic'
 
 async function exportCsv() {
@@ -247,6 +248,8 @@ export default function SettingsScreen() {
         </div>
       </Section>
 
+      <DeviceStatus />
+
       <Section title="Your data">
         <p className="text-[15px] text-muted">
           Everything lives on this phone. Back it up now and then, and to move phones. Last backup:{' '}
@@ -337,5 +340,45 @@ function DataButton({
     >
       <Icon name={icon} size={22} /> {children}
     </button>
+  )
+}
+
+function DeviceStatus() {
+  const [persisted, setPersisted] = useState<boolean | null>(null)
+  useEffect(() => {
+    void navigator.storage?.persisted?.().then(setPersisted)
+  }, [])
+  const counts = useLiveQuery(async () => ({
+    sessions: await db.sessions.where('status').equals('done').count(),
+    open: await db.sessions.where('status').equals('active').count(),
+    quick: await db.quickLogs.count(),
+  }))
+  const installed = runningInstalled()
+  const rows: [string, string, boolean][] = [
+    ['Running as', installed ? 'Home Screen app' : 'Browser tab', installed],
+    [
+      'Storage protected',
+      persisted == null ? 'Unknown' : persisted ? 'Yes' : 'No',
+      persisted !== false,
+    ],
+    [
+      'Saved on this device',
+      counts
+        ? `${counts.sessions} sessions, ${counts.quick} squash and simulator${counts.open ? `, ${counts.open} open` : ''}`
+        : '',
+      true,
+    ],
+  ]
+  return (
+    <Section title="This device">
+      <dl className="flex flex-col divide-y divide-line">
+        {rows.map(([k, v, ok]) => (
+          <div key={k} className="flex items-baseline justify-between gap-3 py-2.5">
+            <dt className="text-[15px] text-muted">{k}</dt>
+            <dd className={`text-right font-semibold ${ok ? '' : 'text-danger'}`}>{v}</dd>
+          </div>
+        ))}
+      </dl>
+    </Section>
   )
 }

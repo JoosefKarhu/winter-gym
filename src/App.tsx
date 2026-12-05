@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useSettings } from './db'
+import { closeOutSession, staleSessions, useSettings } from './db'
 import { Icon, type IconName } from './ui'
 import Home from './screens/Home'
 import Session from './screens/Session'
@@ -35,6 +35,21 @@ const tabs: { path: string; label: string; icon: IconName }[] = [
 export default function App() {
   const route = useHash()
   const settings = useSettings()
+
+  // Close out sessions left open on an earlier day, now and whenever the app comes back.
+  useEffect(() => {
+    const close = async () => {
+      const stale = await staleSessions()
+      if (!stale.length) return
+      // Leave a resumed session screen first, so it cannot start a fresh session meanwhile.
+      if (location.hash.startsWith('#/session')) go('')
+      for (const s of stale) await closeOutSession(s)
+    }
+    void close()
+    const onShow = () => document.visibilityState === 'visible' && void close()
+    document.addEventListener('visibilitychange', onShow)
+    return () => document.removeEventListener('visibilitychange', onShow)
+  }, [])
 
   useEffect(() => {
     const dark =

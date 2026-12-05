@@ -1,9 +1,18 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { db, saveSettings, useActiveSession, useSessions, useSettings, type Settings } from '../db'
+import {
+  closeOutSession,
+  db,
+  saveSettings,
+  useActiveSession,
+  useSessions,
+  useSettings,
+  type Settings,
+} from '../db'
 import {
   dayContext,
   detectPRs,
+  hasLoggedSets,
   prescribe,
   referenceLog,
   sessionSteps,
@@ -110,7 +119,11 @@ export default function Session({ type }: { type: SessionType }) {
       <Shell type={type} title={sessions[type].title} onClose={() => go('')}>
         <div className="px-4 pt-6">
           <p className="display text-[30px] font-bold">Session {active.type} is still open</p>
-          <p className="mt-2 text-muted">Finish or discard it before starting Session {type}.</p>
+          <p className="mt-2 text-muted">
+            {hasLoggedSets(active)
+              ? `Starting Session ${type} saves Session ${active.type} with the sets you logged.`
+              : `Session ${active.type} has no sets logged yet, so it is dropped.`}
+          </p>
           <a
             href={'#/session/' + active.type}
             className={`mt-6 flex h-16 items-center justify-center rounded-2xl text-xl font-bold ${plate[active.type].bg} ${plate[active.type].text}`}
@@ -118,12 +131,10 @@ export default function Session({ type }: { type: SessionType }) {
             Continue session {active.type}
           </a>
           <button
-            onClick={async () => {
-              await db.sessions.delete(active.id!)
-            }}
+            onClick={() => closeOutSession(active)}
             className="mt-3 h-14 w-full rounded-2xl border border-line font-semibold"
           >
-            Discard it and start {type}
+            {hasLoggedSets(active) ? `Save it and start ${type}` : `Start ${type}`}
           </button>
         </div>
       </Shell>
@@ -248,8 +259,9 @@ function Flow({
   useWakeLock(true)
 
   function update(patch: Partial<SessionLog>) {
-    setS((cur) => ({ ...cur, ...patch }))
-    void db.sessions.update(s.id!, patch)
+    const p = { ...patch, updatedAt: Date.now() }
+    setS((cur) => ({ ...cur, ...p }))
+    void db.sessions.update(s.id!, p)
   }
   const setRest = (r: Rest | null) => {
     setRestState(r)

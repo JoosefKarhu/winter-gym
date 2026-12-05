@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
   backup,
+  closeOutSession,
   daysSinceBackup,
   db,
   saveSettings,
@@ -28,7 +29,7 @@ import {
   sessions,
   type SessionType,
 } from '../program'
-import { Badge, Icon, fmtDate, plate } from '../ui'
+import { Badge, Icon, fmtDate, onTouchDevice, plate, runningInstalled } from '../ui'
 import { go } from '../App'
 
 const TYPES: SessionType[] = ['A', 'B', 'C']
@@ -63,13 +64,8 @@ export default function Home() {
   }
 
   async function start(t: SessionType) {
-    if (active && active.type !== t) {
-      if (
-        !confirm(`Session ${active.type} is still in progress. Discard it and start Session ${t}?`)
-      )
-        return
-      await db.sessions.delete(active.id!)
-    }
+    // Starting another session saves the open one (or drops it if nothing was logged).
+    if (active && active.type !== t) await closeOutSession(active)
     go('session/' + t)
   }
 
@@ -97,6 +93,17 @@ export default function Home() {
           </p>
         )}
       </header>
+
+      {onTouchDevice() && !runningInstalled() && (
+        <div role="alert" className="mb-5 rounded-2xl border-2 border-danger p-4">
+          <p className="display text-[22px] font-bold">Your log may not stay here</p>
+          <p className="mt-1 text-[15px]">
+            This is a browser tab. Logs in a tab, especially one opened from a chat or mail app, can
+            be wiped. Open this page in Safari, tap Share, then Add to Home Screen, and log from
+            that icon.
+          </p>
+        </div>
+      )}
 
       {ctx.week > BLOCK_WEEKS && <BlockComplete done={done} />}
 
